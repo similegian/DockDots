@@ -8,7 +8,7 @@ DockDots makes running apps easier to spot on a dark Mac desktop. It draws a bri
 
 Use **●** in the menu bar to choose one of six colours, change the dot size or fine-tune the alignment. The default is **white, 5 pt**.
 
-DockDots is a Hammerspoon 2 Spoon, so you can [install it](#installation) by adding a few lines to your configuration.
+DockDots is a Hammerspoon 2 Spoon, so you can [install it](#installation) by adding one line to your configuration.
 
 ## Before you start
 
@@ -20,16 +20,13 @@ DockDots has been tested on one 1352 × 878 pt display. On other screen sizes yo
 
 ## Installation
 
-1. Install Hammerspoon 2 and open it once to create your `init.js` file.
+1. Install [Hammerspoon 2](https://github.com/Hammerspoon/Hammerspoon2/releases/latest) and open it once to create your `init.js` file. If you use Homebrew, you can install it with `brew install --cask hammerspoon/tap/hammerspoon2`.
 2. In **System Settings → Desktop & Dock**, turn off **Automatically hide and show the Dock**. Leave **Show indicators for open applications** on for alignment.
 3. In Finder, press **Shift–Command–G** and enter `~/.config/Hammerspoon2/`. If you chose a different folder during setup, use that folder. To find it, run `console.log(hs.appinfo.configDir)` in the Hammerspoon 2 console.
-4. Open `init.js` in a plain-text editor, keep your existing code and add this once.
+4. Open `init.js` in a plain-text editor, keep your existing code and add this line once.
 
    ```js
-   hs.spoons.use("DockDots", {
-       source: "similegian/DockDots",
-       start: true
-   })
+   hs.spoons.use("DockDots", { source: "similegian/DockDots", start: true })
    ```
 
 5. Save `init.js` and choose **Reload Config** from the Hammerspoon 2 menu. The first time, Hammerspoon 2 downloads DockDots from GitHub and tells you when it's ready. Click **●** and look for **DockDots · v1**. Keep Hammerspoon 2 running while you use DockDots.
@@ -80,7 +77,7 @@ If you still see both sets of dots, you can turn off **Show indicators for open 
 
 ## Troubleshooting
 
-- **No ● in the menu bar.** Check the `hs.spoons.use` lines, including `start: true`, and look for errors in the Hammerspoon 2 console. The first install needs an internet connection. Reload the configuration.
+- **No ● in the menu bar.** Check the `hs.spoons.use` line, including `start: true`, and look for errors in the Hammerspoon 2 console. The first install needs an internet connection. Reload the configuration.
 - **The menu appears but the dots don't.** Choose **Resume dots** if available, then **Test overlay (4 seconds)**. Three cyan dots should appear near the edge with the Dock. If they appear, drawing works. Check the status at the top of **●** for the next clue.
 - **Waiting for a visible Dock.** Check that auto-hide is off, then choose **Check Dock again**.
 - **No visible rows**. Choose **Adjust rows → Reset rows** to bring the dots back into view.
@@ -107,7 +104,7 @@ DockDots makes no Accessibility calls, takes no screenshots and sends no network
 
 1. If you disabled the built-in indicators, turn **Show indicators for open applications** back on.
 2. Run `hs.spoons.uninstall("DockDots")` in the Hammerspoon 2 console.
-3. Remove the `hs.spoons.use` lines for DockDots from `init.js`, save and choose **Reload Config**. Keep `DockDots.preferences.json` if you want to reuse your settings later.
+3. Remove the `hs.spoons.use` line for DockDots from `init.js`, save and choose **Reload Config**. Keep `DockDots.preferences.json` if you want to reuse your settings later.
 
 ## Alternatives
 
