@@ -4,9 +4,11 @@
 
 DockDots makes running apps easier to spot on a dark Mac desktop. It draws a bright dot next to each open app, including Finder. The dots sit over the built-in indicators and let clicks pass through to the Dock.
 
-<img src="screenshot.png" width="227" alt="A bottom Dock with white dots under Finder, Brave and Thunderbird, and none under Photos and Firefox, which are closed">
+<img src="screenshot.png" width="400" alt="Before and after: the black dots under Finder, Brave and Thunderbird are hard to see on a dark Dock. With DockDots they are bright white. Photos and Firefox are closed and have no dots.">
 
 Use **●** in the menu bar to choose one of six colours, change the dot size or fine-tune the alignment. The default is **white, 5 pt**.
+
+**[Download DockDots.js](https://github.com/similegian/DockDots/releases/latest/download/DockDots.js)** · [Installation](#installation)
 
 ## Before you start
 
@@ -20,7 +22,7 @@ DockDots has been tested on one 1352 × 878 pt display. On other screen sizes yo
 
 1. Install Hammerspoon 2 and open it once to create your `init.js` file.
 2. In **System Settings → Desktop & Dock**, turn off **Automatically hide and show the Dock**. Leave **Show indicators for open applications** on for alignment.
-3. On the GitHub repository page, choose **Code → Download ZIP** and unzip the archive. If you already have `DockDots.js`, skip this step.
+3. [Download DockDots.js](https://github.com/similegian/DockDots/releases/latest/download/DockDots.js).
 4. In Finder, press **Shift–Command–G** and enter `~/.config/Hammerspoon2/`. If you chose a different folder during setup, use that folder. To find it, run `console.log(hs.appinfo.configDir)` in the Hammerspoon 2 console.
 5. Copy `DockDots.js` into the folder containing `init.js`. Open `init.js` in a plain-text editor, keep your existing code and add this line once.
 
@@ -99,7 +101,7 @@ DockDots makes no Accessibility calls, takes no screenshots and sends no network
 
 ## Related guides
 
-[Hammerspoon 2 setup](https://www.hammerspoon.org/2/latest/js/getting-started.html) · [Desktop & Dock settings](https://support.apple.com/en-au/guide/mac-help/mchlp1119/mac) · [Downloading a ZIP from GitHub](https://docs.github.com/en/repositories/working-with-files/using-files/downloading-source-code-archives)
+[Hammerspoon 2 setup](https://www.hammerspoon.org/2/latest/js/getting-started.html) · [Desktop & Dock settings](https://support.apple.com/en-au/guide/mac-help/mchlp1119/mac)
 
 ## Licence
 
