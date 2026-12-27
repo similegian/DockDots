@@ -118,7 +118,7 @@ function overlay(frame) {
     const c = hs.canvas.create(frame);
     c.clickActivating(false);
     c.ignoreMouseEvents(true);
-    c.level("overlay");
+    c.levelValue(21); // Just above the Dock (20), below the menu bar and menus
     c.behaviorList(["canJoinAllSpaces", "stationary"]);
     return c;
 }
