@@ -1,10 +1,14 @@
 # DockDots
 
+<img src="assets/dockdots-logo.png" alt="DockDots logo: three white dots on a dark tile" width="112" align="right">
+
+**Make your Dock indicators yours.**
+
 **Version 1 · Hammerspoon 2 · macOS 27**
 
 DockDots makes running apps easier to spot on a dark Mac desktop. It draws a bright dot next to each open app, including Finder. The dots sit over the built-in indicators and let clicks pass through to the Dock.
 
-<img src="screenshot.png" width="400" alt="Before and after: the black dots under Finder, Brave and Thunderbird are hard to see on a dark Dock. With DockDots they are bright white. Photos and Firefox are closed and have no dots.">
+<img src="assets/screenshot.png" width="400" alt="Before and after: the black dots under Finder, Brave and Thunderbird are hard to see on a dark Dock. With DockDots they are bright white. Photos and Firefox are closed and have no dots.">
 
 Use **●** in the menu bar to choose one of six colours, change the dot size or fine-tune the alignment. The default is **white, 5 pt**.
 
@@ -49,7 +53,7 @@ Run `hs.spoons.update("DockDots")` in the Hammerspoon 2 console, then choose **R
 
 Open **●** in the menu bar. The first few lines show the current status and estimated spacing.
 
-<img src="menu.png" width="295" alt="The DockDots menu, with status lines, Adjust rows, six dot colours, Dot size, Alignment, Reset appearance and Pause dots">
+<img src="assets/menu.png" width="295" alt="The DockDots menu, with status lines, Adjust rows, six dot colours, Dot size, Alignment, Reset appearance and Pause dots">
 
 | Menu item | What it does |
 | --- | --- |
