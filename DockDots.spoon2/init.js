@@ -20,6 +20,7 @@ let paused = false, status = "Starting", panel = null;
 let previous = "", pending = [], menu = null, test = null;
 let hint = "", testError = "", dockVisible = true, edge = "bottom";
 let running = false, ticker = null, watcher = null, retryTimer = null;
+let background = [], lister = null, listTicker = null;
 
 module.exports = { start, stop };
 
@@ -167,6 +168,9 @@ function estimate(dock, screen) {
         const id = norm(app.bundleID), path = norm(app.bundlePath), name = norm(app.name);
         if (id !== finder && (path || id || name)) active.add({id, path, name});
     }
+    // Skip any that have been opened again since the last check.
+    for (const path of background.map(norm))
+        if (![...active].some(app => app.path === path)) active.add({id: "", path, name: ""});
     const pins = dock["static-only"] ? [] : dock["persistent-apps"];
     const divider = 0.46; // Height of a Dock divider, in rows
     const tiles = [{ width: 1, open: true }]; // Finder
@@ -352,11 +356,38 @@ function watchDock() {
     }
 }
 
+// The Dock keeps the icon and indicator of an app that has quit while one of
+// its helpers still runs, such as VMware Fusion. Hammerspoon no longer lists
+// the app, but macOS's lsappinfo tool does, and it needs no permission.
+const listBackground = `/usr/bin/lsappinfo list |
+    /usr/bin/grep -B 4 'type="Foreground".*(exited-with-subordinates)'; echo; echo end`;
+function checkBackground() {
+    if (!running) return;
+    let task = null, output = "";
+    try {
+        task = hs.task.create("/bin/sh", ["-c", listBackground], () => {}, null, (stream, data) => {
+            if (lister !== task || stream !== "stdout") return; // Stopped, or replaced by a newer check
+            output += data;
+            if (!/^end$/m.test(output)) return;
+            lister = null;
+            background = [...output.matchAll(/^\s*bundle path="(.+)"\s*$/gm)].map(m => m[1]);
+            refresh();
+        });
+        lister = task;
+        task.start();
+    } catch (err) {
+        lister = null;
+        console.warn("DockDots — " + err.message);
+    }
+}
+
 // Follow launches and quits as the Dock rearranges. A slower check also
 // catches reordered icons, size changes, display changes and Dock restarts.
 function changed() {
     for (const t of pending) t.stop();
     pending = [0.06, 0.18, 0.36, 0.65].map(t => hs.timer.doAfter(t, refresh));
+    checkBackground();
+    pending.push(hs.timer.doAfter(1, checkBackground)); // In case macOS was slow to update
 }
 
 function spaceChanged() { refresh(); changed(); }
@@ -372,7 +403,9 @@ function start() {
         hs.screen.on("spaceChange", spaceChanged);
     } catch (err) { console.warn("DockDots — " + err.message); } // The timer still checks
     ticker = hs.timer.doEvery(0.65, refresh);
+    listTicker = hs.timer.doEvery(5, checkBackground); // Helpers quit without an event
     refresh();
+    checkBackground();
     watchDock();
 
     menu = hs.menubar.create(false, "DockDots");
@@ -388,8 +421,10 @@ function stop() {
     hs.application.off("didLaunch", changed);
     hs.application.off("didTerminate", changed);
     try { hs.screen.off("spaceChange", spaceChanged); } catch (_) {}
-    for (const t of [ticker, retryTimer, ...pending]) if (t) t.stop();
-    ticker = retryTimer = null;
+    for (const t of [ticker, listTicker, retryTimer, ...pending]) if (t) t.stop();
+    ticker = listTicker = retryTimer = null;
+    lister = null; // A check in progress is ignored and ends by itself
+    background = [];
     pending = [];
     const helper = watcher;
     watcher = null; // Its callbacks now do nothing

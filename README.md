@@ -35,7 +35,7 @@ DockDots has been tested on one 1352 × 878 pt display. On other screen sizes yo
 
 5. Save `init.js` and choose **Reload Config** from the Hammerspoon 2 menu. The first time, Hammerspoon 2 downloads DockDots from GitHub and tells you when it's ready. Click **●** and look for **DockDots** and its version number at the top. Keep Hammerspoon 2 running while you use DockDots.
 
-**Quick check.** Open an app that was closed. A dot should appear beside its icon. Quit the app with **Command–Q** and the dot should disappear. Closing a window can leave the app running.
+**Quick check.** Open an app that was closed. A dot should appear beside its icon. Quit the app with **Command–Q** and the dot should disappear. Closing a window can leave the app running. A few apps, such as VMware Fusion, keep their icon and dot after you quit because a helper is still running.
 
 ### Upgrading from DockDots.js
 
@@ -98,11 +98,13 @@ DockDots reads the screen dimensions, the list of running apps and the Dock layo
 
 A small background helper (`osascript`) checks every half second whether the Dock is on screen, so the dots can hide in full screen. It stops when Hammerspoon 2 reloads or quits.
 
+Some apps, such as VMware Fusion, stay in the Dock after you quit because a helper is still running. DockDots finds them with the built-in `lsappinfo` tool when an app launches or quits, and every five seconds.
+
 The default spacing follows the Dock size and allows for macOS shrinking the icons when the Dock is full. If you set the spacing yourself, changing the Dock size or display scaling may require another adjustment. The dots stay in place when icons magnify under the pointer. Minimised windows that appear beside the Bin aren't counted, so they shift the icons away from the dots.
 
 ## Privacy
 
-DockDots makes no Accessibility calls, takes no screenshots and sends no network requests. Hammerspoon 2 contacts GitHub to install or update it. To detect full screen, it checks which app owns each on-screen window and its layer. It doesn't use window titles or contents. It only saves your colour, dot size, alignment and row settings in `DockDots.preferences.json` beside `init.js`. It leaves your wallpaper and macOS settings unchanged.
+DockDots makes no Accessibility calls, takes no screenshots and sends no network requests. Hammerspoon 2 contacts GitHub to install or update it. To detect full screen, it checks which app owns each on-screen window and its layer. It doesn't use window titles or contents. To find apps that stay in the Dock after quitting, it reads the list of apps from macOS's `lsappinfo` tool. It only saves your colour, dot size, alignment and row settings in `DockDots.preferences.json` beside `init.js`. It leaves your wallpaper and macOS settings unchanged.
 
 ## Uninstall
 
