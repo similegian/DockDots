@@ -226,9 +226,10 @@ function estimate(dock, screen) {
     // Bin follow the apps, which moves the apps back by half their length. The
     // extra 1 pt was measured on a left Dock at 32 and 44 pt spacing.
     const count = tiles.reduce((n, tile) => n + tile.width, 0);
-    // macOS shrinks the icons when the Dock is full. The 81 pt left free was
-    // measured on a left Dock on one 878 pt high display.
-    const fits = (screen.end - screen.start - 81) / (count + tail + 1 + divider);
+    // macOS shrinks the icons when the Dock is full, leaving about two rows less
+    // 13 pt free. Measured with 15 to 23 icons on a left Dock on one
+    // 878 pt high display.
+    const fits = (screen.end - screen.start + 13) / (count + tail + 1 + divider + 2);
     autoPitch = Math.min(tileSize >= 16 && tileSize <= 128 ? tileSize + 2 : 44, fits);
     const step = pitch();
     const nudge = edge === "bottom" ? 0 : 1;
