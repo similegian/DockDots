@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// DockDots v1 for Hammerspoon 2 on macOS 27 with a visible Dock.
+// DockDots for Hammerspoon 2 on macOS 27 with a visible Dock.
 // Add this to your own init.js and choose Reload Config:
 //   hs.spoons.use("DockDots", { source: "similegian/DockDots", start: true })
 // Then use the ● menu to adjust the dots.
@@ -22,6 +22,9 @@ let hint = "", testError = "", dockVisible = true, edge = "bottom";
 let running = false, ticker = null, watcher = null, retryTimer = null;
 
 module.exports = { start, stop };
+
+let version = ""; // Shown in the menu
+try { version = JSON.parse(hs.fs.read(__dirname + "/spoon.json")).version || ""; } catch (_) {}
 
 try {
     if (hs.fs.exists(path)) {
@@ -78,7 +81,7 @@ function menuItems() {
     const [back, forward] = across ? ["left", "right"] : ["up", "down"];
     const [less, more] = across ? ["up", "down"] : ["left", "right"];
     return [
-        { title: "DockDots · v1", disabled: true },
+        { title: "DockDots" + (version ? " · " + version : ""), disabled: true },
         { title: status, disabled: true },
         ...(hint ? [{title: hint, disabled: true}] : []),
         ...(testError ? [{title: testError, disabled: true}] : []),

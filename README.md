@@ -29,7 +29,7 @@ DockDots has been tested on one 1352 × 878 pt display. On other screen sizes yo
    hs.spoons.use("DockDots", { source: "similegian/DockDots", start: true })
    ```
 
-5. Save `init.js` and choose **Reload Config** from the Hammerspoon 2 menu. The first time, Hammerspoon 2 downloads DockDots from GitHub and tells you when it's ready. Click **●** and look for **DockDots · v1**. Keep Hammerspoon 2 running while you use DockDots.
+5. Save `init.js` and choose **Reload Config** from the Hammerspoon 2 menu. The first time, Hammerspoon 2 downloads DockDots from GitHub and tells you when it's ready. Click **●** and look for **DockDots** and its version number at the top. Keep Hammerspoon 2 running while you use DockDots.
 
 **Quick check.** Open an app that was closed. A dot should appear beside its icon. Quit the app with **Command–Q** and the dot should disappear. Closing a window can leave the app running.
 
