@@ -319,9 +319,16 @@ test("a hidden and shown message delivered together leaves the Dock visible", t 
 });
 
 test("two installations with the same bundle ID on a case-insensitive volume", t => {
-    const pin = app("Browser"), running = app("Browser", pin.bundleID, "/Volumes/Dev/Browser.app");
-    const x = setup(t, { pins: [pin, app("Closed")], apps: [running] });
-    assert.equal(x.dots()[1][0] - x.dots()[0][0], 3 * 44);
+    const first = app("Browser"), second = app("Browser", first.bundleID, "/Volumes/Dev/Browser.app");
+    const running = app("Browser", first.bundleID, "/volumes/dev/browser.app");
+    const paths = new Set([first, second].map(a => a.bundlePath.toLowerCase()));
+    const x = setup(t, {
+        pins: [first, second], apps: [running],
+        realpath: name => paths.has(name.toLowerCase()) ? name : null
+    });
+    assert.equal(x.dots().length, 2);
+    assert.equal(x.dots()[1][0] - x.dots()[0][0], 2 * 44,
+        "the dot belongs beside the second pin, despite the different case");
 });
 
 // Regression cases for problems found in 1.1.3.
@@ -402,4 +409,56 @@ test("stopping ends a helper lookup in progress", t => {
     const x = setup(t);
     x.spoon.stop();
     assert(x.listings()[0].terminated);
+});
+
+// Icon centres measured from screenshots of a left Dock on one 1352 x 878 pt
+// display, in points from the top. null marks an icon that wasn't measured.
+const pinned = Array.from({ length: 10 }, (_, i) => app("Pin" + i));
+const openPins = [0, 1, 2, 8, 9].map(i => pinned[i]);
+const unpinned = n => Array.from({ length: n }, (_, i) => app("Extra" + i));
+const px = values => values.map(y => y === null ? null : y / 2); // Two pixels per point
+
+function leftDock(t, apps, depth, tilesize = 41) {
+    const x = setup(t, { edge: "left", pins: pinned, apps, screens: [{
+        fullFrame: { x: 0, y: 0, w: 1352, h: 878 }, currentSpace: { type: "desktop" },
+        frame: { x: depth, y: 29, w: 1352 - depth, h: 849 }
+    }] });
+    x.dock.tilesize = tilesize;
+    x.refresh();
+    return x;
+}
+
+function assertCentres(x, expected) {
+    const got = x.dots().map(dot => dot[1]);
+    assert.equal(got.length, expected.length);
+    expected.forEach((y, i) => assert(y === null || Math.abs(got[i] - y) <= 1.5,
+        `dot ${i + 1} is at ${got[i]} pt, measured ${y} pt`));
+}
+
+for (const [icons, depth, expected] of [
+    [16, 61, [87, 173, 259, 345, null, 947, 1032.5, 1119, 1205, 1292.5, 1376.5].map(y => y === null ? null : 56 + y / 2)],
+    [17, 62, px([172, 256, 340, 424, null, 1014, 1098, 1182, 1266, null, 1436, null])],
+    [18, 59, [54, 134, 214, 296, 776, 858, 938, 1018, 1098, 1178, 1259, 1338, 1420].map(y => 56 + y / 2)],
+    [21, 62, px([151, 221, 293, 363, null, 855, 927, 997, 1067, null, 1207, null, 1349, 1419, 1489, 1563])]
+]) {
+    test(`dots match a measured left Dock with ${icons} icons`, t => {
+        assertCentres(leftDock(t, [...openPins, ...unpinned(icons - 11)], depth), expected);
+    });
+}
+
+for (const [tilesize, eleventh, last] of [[30, 519.9, 662.9], [42, 543.9, 739.9], [72, 546.8, 749.8]]) {
+    test(`dots match a measured left Dock with recent apps at size ${tilesize}`, t => {
+        const extras = unpinned(4);
+        const x = leftDock(t, [...pinned, ...extras], 62, tilesize);
+        x.dock["show-recents"] = true;
+        x.dock["recent-apps"] = extras.slice(1).map(tile);
+        x.refresh();
+        assertCentres(x, Array.from({ length: 15 }, (_, i) => i === 10 ? eleventh : i === 14 ? last : null));
+    });
+}
+
+test("dots match a measured left Dock when a quit app stays in it", t => {
+    const x = leftDock(t, [0, 1, 8, 9].map(i => pinned[i]).concat(unpinned(1)), 61);
+    x.listings().at(-1).finish(exited);
+    assertCentres(x, px([330, 416, 502, 1104, 1190, 1276, 1362]));
 });

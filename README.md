@@ -4,7 +4,7 @@
 
 **Make your Dock indicators yours.**
 
-**Version 1 · Hammerspoon 2 · macOS 27**
+**Hammerspoon 2 · macOS 27**
 
 DockDots makes running apps easier to spot on a dark Mac desktop. It draws a bright dot next to each open app, including Finder. The dots sit over the built-in indicators and let clicks pass through to the Dock.
 
@@ -16,7 +16,7 @@ DockDots is a Hammerspoon 2 Spoon, so you can [install it](#installation) by add
 
 ## Before you start
 
-DockDots runs inside [Hammerspoon 2](https://www.hammerspoon.org/) (version 2.0.0 or later) on macOS 27. It supports a **visible Dock on the left, bottom or right** of the screen. Auto-hidden Docks are unsupported.
+DockDots runs inside [Hammerspoon 2](https://www.hammerspoon.org/) (version 2.0.0 or later) on macOS 27. It supports a **visible Dock on the left, bottom or right** of the screen. Auto-hidden Docks are unsupported. With more than one display, dots appear on only one: the first that reserves space for the Dock.
 
 DockDots has been tested on one 1352 × 878 pt display. On other screen sizes you may need **Adjust rows**, especially when the Dock is full.
 
