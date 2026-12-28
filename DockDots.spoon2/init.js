@@ -20,7 +20,7 @@ let paused = false, status = "Starting", panel = null;
 let previous = "", pending = [], menu = null, test = null;
 let hint = "", testError = "", dockVisible = true, edge = "bottom";
 let running = false, ticker = null, watcher = null, retryTimer = null;
-let background = [], lister = null, listTicker = null;
+let background = [], lister = null, listTicker = null, listTimeout = null, listAgain = false;
 
 module.exports = { start, stop };
 
@@ -114,7 +114,7 @@ function menuItems() {
             checked: offset === prefs.offset, fn: () => choose({offset})
         })) },
         { title: "Reset appearance", fn: () => choose(defaults) },
-        { title: paused ? "Resume dots" : "Pause dots", fn: () => { paused = !paused; refresh(); } }
+        { title: paused ? "Resume dots" : "Pause dots", fn: () => { paused = !paused; refresh(); checkBackground(); } }
     ];
 }
 
@@ -161,16 +161,18 @@ function estimate(dock, screen) {
     // about 20 pt more than its icons, measured on left and bottom Docks at 41-42 pt.
     const tileSize = Number(dock.tilesize) || inset(screen.screen) - 20;
     const active = new Set(); // One entry per process, as each has its own icon
-    const norm = value => String(value || "").toLowerCase().replace(/\/$/, "");
+    const clean = value => String(value || "").replace(/\/$/, "");
+    const norm = value => clean(value).toLowerCase(); // For comparing only, as a disk may be case-sensitive
     const finder = "com.apple.finder";
     for (const app of hs.application.runningApplications()) {
         if (app.kind !== "standard" || app.isRunning === false) continue;
         const id = norm(app.bundleID), path = norm(app.bundlePath), name = norm(app.name);
-        if (id !== finder && (path || id || name)) active.add({id, path, name});
+        if (id !== finder && (path || id || name)) active.add({id, path, name, bundle: clean(app.bundlePath)});
     }
     // Skip any that have been opened again since the last check.
-    for (const path of background.map(norm))
-        if (![...active].some(app => app.path === path)) active.add({id: "", path, name: ""});
+    for (const bundle of background)
+        if (![...active].some(app => app.path === norm(bundle)))
+            active.add({id: "", path: norm(bundle), name: "", bundle: clean(bundle)});
     const pins = dock["static-only"] ? [] : dock["persistent-apps"];
     const divider = 0.46; // Height of a Dock divider, in rows
     const tiles = [{ width: 1, open: true }]; // Finder
@@ -178,26 +180,26 @@ function estimate(dock, screen) {
     function tilePath(tile) {
         let url = String((((tile["tile-data"] || {})["file-data"]) || {})._CFURLString || "");
         try { url = decodeURIComponent(url); } catch (_) {}
-        return norm(url.replace(/^file:\/\/(localhost)?/i, ""));
+        return clean(url.replace(/^file:\/\/(localhost)?/i, ""));
     }
     const recents = Array.isArray(dock["recent-apps"]) ? dock["recent-apps"] : [];
-    const files = new Set([...pins, ...recents].map(tilePath));
+    const files = new Set([...pins, ...recents].map(tile => norm(tilePath(tile))));
     // Two versions of an app can share a bundle ID, so a tile whose own file
     // exists only matches that file. Links and translocated copies still count.
     function sameFile(file, path) {
-        if (!file || !path || path.includes("/apptranslocation/")) return true;
+        if (!file || !path || /\/apptranslocation\//i.test(path)) return true;
         const real = hs.fs.pathToAbsolute(file);
         return !real || norm(real) === norm(hs.fs.pathToAbsolute(path) || path);
     }
     function tileInfo(tile) {
         const info = tile["tile-data"] || {};
         const id = norm(info["bundle-identifier"]);
-        const file = tilePath(tile), name = norm(info["file-label"]);
+        const saved = tilePath(tile), file = norm(saved), name = norm(info["file-label"]);
         const apps = [...active];
         // Fall back to the ID or name, unless the app has a tile of its own.
         const match = apps.find(app => file && app.path === file) || apps.find(app =>
             !(app.path && files.has(app.path)) &&
-            (id ? id === app.id : name && name === app.name) && sameFile(file, app.path));
+            (id ? id === app.id : name && name === app.name) && sameFile(saved, app.bundle));
         return { id, file, match, open: Boolean(match) };
     }
     for (const t of pins) {
@@ -332,7 +334,7 @@ const dockWatcher = String.raw`
         }
     }`;
 function watchDock() {
-    let task = null;
+    let task = null, partial = "";
     const retry = failed => {
         if (watcher !== task) return; // Stopped, or replaced by a newer helper
         if (failed) dockVisible = true; // Keep the dots if the helper can't run
@@ -341,8 +343,10 @@ function watchDock() {
     try {
         task = hs.task.create("/usr/bin/osascript", ["-l", "JavaScript", "-e", dockWatcher],
             code => retry(code !== 0), null, (stream, data) => {
-                if (watcher !== task) return;
-                const state = stream === "stdout" && data.trim().split("\n").pop();
+                if (watcher !== task || stream !== "stdout") return;
+                const lines = (partial + data).split("\n");
+                partial = lines.pop(); // Output can arrive in pieces, so keep an unfinished line
+                const state = lines.pop();
                 if (state !== "shown" && state !== "hidden") return;
                 dockVisible = state === "shown";
                 refresh();
@@ -362,21 +366,37 @@ function watchDock() {
 const listBackground = `/usr/bin/lsappinfo list |
     /usr/bin/grep -B 4 'type="Foreground".*(exited-with-subordinates)'; echo; echo end`;
 function checkBackground() {
-    if (!running) return;
+    if (!running || paused) return;
+    if (lister) { listAgain = true; return; } // One check at a time
     let task = null, output = "";
+    const finish = () => {
+        if (lister !== task) return; // Stopped or timed out
+        lister = null;
+        if (listTimeout) listTimeout.stop();
+        listTimeout = null;
+        const again = listAgain;
+        listAgain = false;
+        if (again) checkBackground();
+    };
     try {
-        task = hs.task.create("/bin/sh", ["-c", listBackground], () => {}, null, (stream, data) => {
-            if (lister !== task || stream !== "stdout") return; // Stopped, or replaced by a newer check
+        task = hs.task.create("/bin/sh", ["-c", listBackground], finish, null, (stream, data) => {
+            if (lister !== task || stream !== "stdout") return;
             output += data;
             if (!/^end$/m.test(output)) return;
-            lister = null;
             background = [...output.matchAll(/^\s*bundle path="(.+)"\s*$/gm)].map(m => m[1]);
             refresh();
         });
         lister = task;
         task.start();
+        listTimeout = hs.timer.doAfter(10, () => {
+            if (lister !== task) return;
+            listAgain = false; // The next regular check tries again
+            finish();
+            task.terminateProcessGroup(); // The shell and the tools it started
+        });
     } catch (err) {
         lister = null;
+        listAgain = false;
         console.warn("DockDots — " + err.message);
     }
 }
@@ -421,9 +441,12 @@ function stop() {
     hs.application.off("didLaunch", changed);
     hs.application.off("didTerminate", changed);
     try { hs.screen.off("spaceChange", spaceChanged); } catch (_) {}
-    for (const t of [ticker, listTicker, retryTimer, ...pending]) if (t) t.stop();
-    ticker = listTicker = retryTimer = null;
-    lister = null; // A check in progress is ignored and ends by itself
+    for (const t of [ticker, listTicker, listTimeout, retryTimer, ...pending]) if (t) t.stop();
+    ticker = listTicker = listTimeout = retryTimer = null;
+    const check = lister;
+    lister = null; // Its callbacks now do nothing
+    listAgain = false;
+    if (check) check.terminateProcessGroup();
     background = [];
     pending = [];
     const helper = watcher;
