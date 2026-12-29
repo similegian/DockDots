@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// DockDots for Hammerspoon 2 on macOS 27 with a visible Dock.
+// DockDots for Hammerspoon 2 on macOS 27.
 // Add this to your own init.js and choose Reload Config:
 //   hs.spoons.use("DockDots", { source: "similegian/DockDots", start: true })
 // Then use the ● menu to adjust the dots.
@@ -18,7 +18,10 @@ const path = hs.appinfo.configDir + "/DockDots.preferences.json";
 let prefsDamaged = false, saveFailed = false, autoPitch = 44;
 let paused = false, status = "Starting", panel = null;
 let previous = "", pending = [], menu = null, test = null;
-let hint = "", testError = "", dockVisible = true, edge = "bottom";
+let hint = "", testError = "", edge = "bottom";
+let dockState = "", showTimer = null; // "shown", "leaving", "hidden" or "" until the helper reports
+let live = {}; // Dock settings from the helper, as the saved file can be seconds behind
+let autoHide = false, autoDepth = 68, showDelay = 0;
 let running = false, ticker = null, watcher = null, retryTimer = null;
 let background = [], lister = null, listTicker = null, listTimeout = null, listAgain = false;
 
@@ -59,19 +62,29 @@ function hide(reason) {
     status = reason;
 }
 
-// How far the Dock reserves space from its edge of a screen.
+// How far the Dock reserves space from its edge of a screen. An auto-hidden
+// Dock reserves none, so this gives its estimated depth instead.
 function inset(s) {
+    if (autoHide) return autoDepth;
     const full = s.fullFrame, free = s.frame;
     if (edge === "left") return free.x - full.x;
     if (edge === "right") return full.x + full.w - free.x - free.w;
     return full.y + full.h - free.y - free.h;
 }
 
-// Read the saved Dock layout, and note which edge the Dock is on.
+// Read the saved Dock layout, and note its edge and auto-hide settings.
 function readDock() {
-    const dock = hs.plist.fromFile(hs.fs.homeDirectory() + "/Library/Preferences/com.apple.dock.plist");
+    const saved = hs.plist.fromFile(hs.fs.homeDirectory() + "/Library/Preferences/com.apple.dock.plist");
+    const dock = saved && {...saved, ...live};
     // macOS puts the Dock at the bottom until another position is chosen.
     if (dock) edge = ["left", "right"].includes(dock.orientation) ? dock.orientation : "bottom";
+    if (dock) {
+        autoHide = Boolean(dock.autohide);
+        // The Dock is about 20 pt deeper than its icons. Assume 48 pt icons if no size is saved.
+        autoDepth = (Number(dock.tilesize) || 48) + 20;
+        // Give the Dock time to slide in, unless its animation is turned off.
+        showDelay = autoHide && dock["autohide-time-modifier"] !== 0 ? 0.2 : 0;
+    }
     return dock;
 }
 
@@ -288,13 +301,18 @@ function refresh() {
     if (!running) return;
     hint = "";
     if (paused) return hide("Paused");
-    if (!dockVisible) return hide("Hidden in full screen");
     try {
         const dock = readDock();
+        // Without the helper, assume that only a Dock without auto-hide is showing.
+        if (dockState === "hidden" || dockState === "leaving" || (autoHide && !dockState))
+            return hide(autoHide ? "Dock is hidden" : "Hidden in full screen");
         if (!dock || !Array.isArray(dock["persistent-apps"])) {
             return hide("Dock preferences unavailable");
         }
-        const screens = hs.screen.all().filter(s => inset(s) >= 19 && inset(s) <= 230).map(s => {
+        const all = hs.screen.all();
+        // Nothing shows which display an auto-hidden Dock is on.
+        if (autoHide && all.length > 1) return hide("Auto-hide needs a single display");
+        const screens = all.filter(s => inset(s) >= 19 && inset(s) <= 230).map(s => {
             const full = s.fullFrame, free = s.frame;
             return edge === "bottom" ? {start: full.x, end: full.x + full.w, screen: s}
                 : {start: free.y, end: free.y + free.h, screen: s};
@@ -311,9 +329,13 @@ function refresh() {
     }
 }
 
-// Some players, such as VLC, go full screen without creating a Space. The
-// Dock's own window leaves the screen when they do, so a small helper watches
-// for that. It reads window owners and layers, which needs no permission.
+// The Dock's own window leaves the screen when the Dock auto-hides. It also does
+// when players such as VLC go full screen without creating a Space. A small helper
+// watches for that, more often with auto-hide on so the dots keep up with the Dock.
+// It reads window owners and layers, which needs no permission.
+// The window only leaves after an auto-hidden Dock has slid away, so the helper
+// reports "leaving" when the pointer moves off the Dock. If the Dock is still
+// there a second later, something else is keeping it open and it's "shown" again.
 // It exits after about five minutes to keep its memory use small.
 const dockWatcher = String.raw`
     ObjC.import("AppKit"); ObjC.import("CoreGraphics"); ObjC.import("signal"); ObjC.import("unistd");
@@ -322,22 +344,61 @@ const dockWatcher = String.raw`
         const docks = $.NSRunningApplication.runningApplicationsWithBundleIdentifier("com.apple.dock");
         if (!docks.count) throw new Error("Dock is not running");
         const dock = docks.objectAtIndex(0).processIdentifier;
-        let last = "";
-        for (let i = 0; i < 600 && $.getppid() === parent && $.kill(dock, 0) === 0; i++) {
+        const settings = $.NSUserDefaults.alloc.initWithSuiteName("com.apple.dock");
+        const end = Date.now() + 300000;
+        function pointerOnDock() {
+            const at = $.NSEvent.mouseLocation, size = $.CGDisplayBounds($.CGMainDisplayID()).size;
+            const icon = settings.doubleForKey("tilesize") || 48;
+            const large = settings.boolForKey("magnification") ? settings.doubleForKey("largesize") : 0;
+            // The Dock hides once the pointer is 24 pt past the icon size, measured at 41 pt.
+            const depth = Math.max(icon, large) + 24, edge = settings.stringForKey("orientation").js;
+            return (edge === "left" ? at.x : edge === "right" ? size.width - at.x : at.y) < depth;
+        }
+        let last = "", held = false, left = 0;
+        while (Date.now() < end && $.getppid() === parent && $.kill(dock, 0) === 0) {
             const list = ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo(1, 0))) || [];
             const shown = !list.length ||
                 list.some(w => w.kCGWindowOwnerPID === dock && w.kCGWindowLayer === 20);
-            const now = shown ? "shown" : "hidden";
-            if (now !== last) out.writeData($(now + "\n").dataUsingEncoding(4));
-            last = now;
-            $.NSThread.sleepForTimeInterval(0.5);
+            const autoHide = settings.boolForKey("autohide");
+            // An open Dock menu, which belongs to DockHelper, also keeps it showing.
+            const hold = autoHide && shown && (pointerOnDock() ||
+                list.some(w => w.kCGWindowOwnerName === "DockHelper"));
+            if (hold || !shown || !autoHide) left = 0;
+            else if (held) left = Date.now();
+            held = hold;
+            const now = !shown ? "hidden" : left && Date.now() - left < 1000 ? "leaving" : "shown";
+            const line = now + " " + JSON.stringify({
+                orientation: settings.stringForKey("orientation").js || "bottom", autohide: autoHide,
+                tilesize: settings.doubleForKey("tilesize") || undefined
+            });
+            if (line !== last) out.writeData($(line + "\n").dataUsingEncoding(4));
+            last = line;
+            $.NSThread.sleepForTimeInterval(autoHide ? 0.05 : 0.5);
         }
     }`;
+function dockChanged(state) {
+    if (showTimer) showTimer.stop();
+    showTimer = null;
+    if (state === "shown" && (dockState === "hidden" || !dockState) && showDelay) {
+        showTimer = hs.timer.doAfter(showDelay, () => {
+            showTimer = null;
+            dockState = state;
+            refresh();
+        });
+        return;
+    }
+    dockState = state;
+    refresh();
+}
+
 function watchDock() {
     let task = null, partial = "";
     const retry = failed => {
         if (watcher !== task) return; // Stopped, or replaced by a newer helper
-        if (failed) dockVisible = true; // Keep the dots if the helper can't run
+        if (failed) { // The state is unknown if the helper can't run
+            live = {};
+            dockChanged("");
+        }
         retryTimer = hs.timer.doAfter(failed ? 30 : 1, watchDock);
     };
     try {
@@ -346,10 +407,11 @@ function watchDock() {
                 if (watcher !== task || stream !== "stdout") return;
                 const lines = (partial + data).split("\n");
                 partial = lines.pop(); // Output can arrive in pieces, so keep an unfinished line
-                const state = lines.pop();
-                if (state !== "shown" && state !== "hidden") return;
-                dockVisible = state === "shown";
-                refresh();
+                const [, state, settings] = /^(shown|leaving|hidden)(?: (\{.*\}))?$/.exec(lines.pop()) || [];
+                if (!state) return;
+                live = settings ? JSON.parse(settings) : {};
+                readDock(); // The delay below depends on the settings
+                dockChanged(state);
             });
         watcher = task;
         task.start();
@@ -416,7 +478,8 @@ function start() {
     if (running) return this;
     running = true;
     paused = false;
-    dockVisible = true;
+    dockState = "";
+    live = {};
     hs.application.on("didLaunch", changed);
     hs.application.on("didTerminate", changed);
     try {
@@ -441,8 +504,8 @@ function stop() {
     hs.application.off("didLaunch", changed);
     hs.application.off("didTerminate", changed);
     try { hs.screen.off("spaceChange", spaceChanged); } catch (_) {}
-    for (const t of [ticker, listTicker, listTimeout, retryTimer, ...pending]) if (t) t.stop();
-    ticker = listTicker = listTimeout = retryTimer = null;
+    for (const t of [ticker, listTicker, listTimeout, retryTimer, showTimer, ...pending]) if (t) t.stop();
+    ticker = listTicker = listTimeout = retryTimer = showTimer = null;
     const check = lister;
     lister = null; // Its callbacks now do nothing
     listAgain = false;
