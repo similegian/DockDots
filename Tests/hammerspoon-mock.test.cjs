@@ -516,6 +516,87 @@ test("stopping cancels the auto-hide delay", t => {
     assert(x.timers.every(t => t.stopped));
 });
 
+// Runs the real helper script with a simulated clock, pointer and window list.
+// pointer gives the distance from the Dock's edge at a time in milliseconds.
+function helper(t, { pointer = () => 400, shown = () => false, menu = () => false, until = 10000, ...dock }) {
+    const settings = { orientation: "bottom", autohide: true, tilesize: 41, ...dock };
+    const script = setup(t).watcher().args.at(-1);
+    const checks = [], states = [];
+    let now = 0;
+    const $ = text => ({ dataUsingEncoding: () => text });
+    Object.assign($, {
+        getppid: () => 1,
+        kill: () => now < until ? 0 : -1,
+        NSFileHandle: { fileHandleWithStandardOutput: { writeData: s => states.push([now, s.split(" ")[0]]) } },
+        NSRunningApplication: { runningApplicationsWithBundleIdentifier: () =>
+            ({ count: 1, objectAtIndex: () => ({ processIdentifier: 7 }) }) },
+        NSUserDefaults: { alloc: { initWithSuiteName: () => ({
+            boolForKey: k => Boolean(settings[k]),
+            doubleForKey: k => settings[k] || 0,
+            stringForKey: k => ({ js: settings[k] })
+        }) } },
+        CGMainDisplayID: () => 1,
+        CGDisplayBounds: () => ({ size: { width: 1352, height: 878 } }),
+        CGWindowListCopyWindowInfo() {
+            checks.push(now);
+            const list = [{ kCGWindowOwnerPID: 1, kCGWindowOwnerName: "Other", kCGWindowLayer: 0 }];
+            if (shown(now)) list.push({ kCGWindowOwnerPID: 7, kCGWindowOwnerName: "Dock", kCGWindowLayer: 20 });
+            if (menu(now)) list.push({ kCGWindowOwnerPID: 8, kCGWindowOwnerName: "DockHelper", kCGWindowLayer: 101 });
+            return list;
+        },
+        NSEvent: { get mouseLocation() {
+            const d = pointer(now), edge = settings.orientation;
+            return { x: edge === "left" ? d : edge === "right" ? 1352 - d : 600, y: edge === "bottom" ? d : 400 };
+        } },
+        NSThread: { sleepForTimeInterval(seconds) { now += seconds * 1000; } }
+    });
+    vm.runInNewContext(script + ";run()", {
+        $, ObjC: { import() {}, deepUnwrap: v => v, castRefToObject: v => v }, Date: { now: () => now }
+    });
+    return { checks, states };
+}
+
+test("the helper lists windows often only while the Dock is showing or the pointer is near", t => {
+    const perSecond = options => helper(t, options).checks.length / 10;
+    assert.equal(perSecond({}), 2, "hidden, pointer away");
+    assert.equal(perSecond({ pointer: () => 30 }), 20, "hidden, pointer near");
+    assert.equal(perSecond({ shown: () => true }), 20, "showing");
+    assert.equal(perSecond({ shown: () => true, autohide: false }), 2, "auto-hide off");
+});
+
+test("the helper notices the pointer within 50 ms and a Dock shown from the keyboard within 500 ms", t => {
+    for (let at = 5000; at < 5500; at += 70) {
+        const near = helper(t, { pointer: now => now >= at ? 0 : 400 });
+        assert(near.checks.find(c => c >= at) - at <= 50);
+        const keyboard = helper(t, { shown: now => now >= at });
+        assert(keyboard.states.find(s => s[1] === "shown")[0] - at <= 500);
+    }
+});
+
+test("the helper reports the pointer leaving, unless a Dock menu is open", t => {
+    const options = { pointer: now => now < 2000 ? 30 : 400, shown: now => now < 6000 };
+    assert.deepEqual(helper(t, options).states,
+        [[0, "shown"], [2000, "leaving"], [3000, "shown"], [6000, "hidden"]]);
+    assert.deepEqual(helper(t, { ...options, menu: now => now > 1000 && now < 5500 }).states,
+        [[0, "shown"], [5500, "leaving"], [6000, "hidden"]]);
+});
+
+// Distances at which a real Dock was still showing and had started to hide.
+for (const [name, dock, stays, hides] of [
+    ["41 pt icons", { tilesize: 41 }, 64.8, 65.2],
+    ["40 pt icons magnified to 61 pt", { tilesize: 40, magnification: true, largesize: 61 }, 79.2, 80.2]
+]) {
+    test(`the helper matches the measured hiding edge with ${name}`, t => {
+        for (const orientation of ["left", "right", "bottom"]) {
+            const left = distance => helper(t, {
+                ...dock, orientation, shown: () => true, pointer: now => now < 2000 ? 30 : distance
+            }).states.some(s => s[1] === "leaving");
+            assert.equal(left(stays), false, orientation);
+            assert.equal(left(hides), true, orientation);
+        }
+    });
+}
+
 // Icon centres measured from screenshots of a left Dock on one 1352 x 878 pt
 // display, in points from the top. null marks an icon that wasn't measured.
 const pinned = Array.from({ length: 10 }, (_, i) => app("Pin" + i));
