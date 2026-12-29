@@ -16,7 +16,7 @@ DockDots is a Hammerspoon 2 Spoon, so you can [install it](#installation) by add
 
 ## Before you start
 
-DockDots runs inside [Hammerspoon 2](https://www.hammerspoon.org/) (version 2.0.0 or later) on macOS 27. It supports a **visible Dock on the left, bottom or right** of the screen. Auto-hidden Docks are unsupported. With more than one display, dots appear on only one: the first that reserves space for the Dock.
+DockDots runs inside [Hammerspoon 2](https://www.hammerspoon.org/) (version 2.0.0 or later) on macOS 27. It supports a **Dock on the left, bottom or right** of the screen. With more than one display, dots appear on only one: the first that reserves space for the Dock. If the Dock hides automatically, DockDots works with a single display only.
 
 DockDots has been tested on one 1352 × 878 pt display. On other screen sizes you may need **Adjust rows**, especially when the Dock is full.
 
@@ -25,7 +25,7 @@ DockDots has been tested on one 1352 × 878 pt display. On other screen sizes yo
 ## Installation
 
 1. Install [Hammerspoon 2](https://github.com/Hammerspoon/Hammerspoon2/releases/latest) and open it once to create your `init.js` file. If you use Homebrew, you can install it with `brew install --cask hammerspoon/tap/hammerspoon2`.
-2. In **System Settings → Desktop & Dock**, turn off **Automatically hide and show the Dock**. Leave **Show indicators for open applications** on for alignment.
+2. In **System Settings → Desktop & Dock**, leave **Show indicators for open applications** on for alignment.
 3. In Finder, press **Shift–Command–G** and enter `~/.config/Hammerspoon2/`. If you chose a different folder during setup, use that folder. To find it, run `console.log(hs.appinfo.configDir)` in the Hammerspoon 2 console.
 4. Open `init.js` in a plain-text editor, keep your existing code and add this line once.
 
@@ -83,7 +83,9 @@ If you still see both sets of dots, you can turn off **Show indicators for open 
 
 - **No ● in the menu bar.** Check the `hs.spoons.use` line, including `start: true`, and look for errors in the Hammerspoon 2 console. The first install needs an internet connection. Reload the configuration.
 - **The menu appears but the dots don't.** Choose **Resume dots** if available, then **Test overlay (4 seconds)**. Three cyan dots should appear near the edge with the Dock. If they appear, drawing works. Check the status at the top of **●** for the next clue.
-- **Waiting for a visible Dock.** Check that auto-hide is off, then choose **Check Dock again**.
+- **Waiting for a visible Dock.** No display is reserving space for the Dock. If you have just changed the Dock's settings, wait a few seconds, then choose **Check Dock again**.
+- **Dock is hidden.** The Dock has hidden automatically. The dots return as it slides into view.
+- **Auto-hide needs a single display.** DockDots can't tell which display an auto-hidden Dock is on. Turn off **Automatically hide and show the Dock** to use it with several displays.
 - **No visible rows**. Choose **Adjust rows → Reset rows** to bring the dots back into view.
 - **Dock preferences unavailable.** DockDots couldn't read the saved Dock layout. Try **Check Dock again** after the Dock settles. If the message persists, check the console for errors.
 - **Hidden in full screen.** DockDots hides while an app covers the Dock in full screen, including players such as VLC. The dots return when the Dock does.
@@ -96,7 +98,7 @@ If you still see both sets of dots, you can turn off **Show indicators for open 
 
 DockDots reads the screen dimensions, the list of running apps and the Dock layout saved in `~/Library/Preferences/com.apple.dock.plist`. It recalculates positions when apps launch or quit and checks again every 0.65 seconds.
 
-A small background helper (`osascript`) checks every half second whether the Dock is on screen, so the dots can hide in full screen. It stops when Hammerspoon 2 reloads or quits.
+A small background helper (`osascript`) checks whether the Dock is on screen, so the dots can hide when the Dock does. It checks every half second, or 20 times a second if the Dock hides automatically. In that case it also checks whether the pointer is over the Dock, so the dots can hide as the Dock starts to slide away. It stops when Hammerspoon 2 reloads or quits.
 
 Some apps, such as VMware Fusion, stay in the Dock after you quit because a helper is still running. DockDots finds them with the built-in `lsappinfo` tool when an app launches or quits, and every five seconds.
 
@@ -104,7 +106,7 @@ The default spacing follows the Dock size and allows for macOS shrinking the ico
 
 ## Privacy
 
-DockDots makes no Accessibility calls, takes no screenshots and sends no network requests. Hammerspoon 2 contacts GitHub to install or update it. To detect full screen, it checks which app owns each on-screen window and its layer. It doesn't use window titles or contents. To find apps that stay in the Dock after quitting, it reads the list of apps from macOS's `lsappinfo` tool. It only saves your colour, dot size, alignment and row settings in `DockDots.preferences.json` beside `init.js`. It leaves your wallpaper and macOS settings unchanged.
+DockDots makes no Accessibility calls, takes no screenshots and sends no network requests. Hammerspoon 2 contacts GitHub to install or update it. To detect a hidden Dock or full screen, it checks which app owns each on-screen window and its layer. If the Dock hides automatically, it also checks the pointer position. It doesn't use window titles or contents. To find apps that stay in the Dock after quitting, it reads the list of apps from macOS's `lsappinfo` tool. It only saves your colour, dot size, alignment and row settings in `DockDots.preferences.json` beside `init.js`. It leaves your wallpaper and macOS settings unchanged.
 
 ## Uninstall
 

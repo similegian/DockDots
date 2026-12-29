@@ -54,7 +54,8 @@ function setup(t, options = {}) {
             orientation: edge, tilesize: 42,
             "persistent-apps": pins.map(tile),
             "persistent-others": [],
-            "show-recents": false
+            "show-recents": false,
+            ...options.dock
         },
         writes: [], panels: [], tasks: [], timers: [], warnings: [],
         listeners: new Map()
@@ -409,6 +410,99 @@ test("stopping ends a helper lookup in progress", t => {
     const x = setup(t);
     x.spoon.stop();
     assert(x.listings()[0].terminated);
+});
+
+// An auto-hidden Dock reserves no space.
+function autoHidden(t, edge = "bottom", dock = {}, screens = [screen(edge, 0, 0, 1352, 878, 0)]) {
+    return setup(t, { edge, screens, dock: { autohide: true, ...dock } });
+}
+const status = x => x.menu.items()[1].title;
+
+for (const edge of ["left", "right", "bottom"]) {
+    test(`an auto-hidden ${edge} Dock has the same dots as a visible one`, t => {
+        const visible = setup(t, { edge }), x = autoHidden(t, edge);
+        assert.equal(x.dots().length, 0, "no dots before the helper reports");
+        x.watcher().emit("shown\n");
+        assert.equal(x.dots().length, 0, "the Dock is still sliding in");
+        x.fire(0.2);
+        assert.deepEqual(x.dots(), visible.dots());
+        x.watcher().emit("hidden\n");
+        assert.equal(x.dots().length, 0, "the dots hide without a delay");
+        assert.equal(status(x), "Dock is hidden");
+    });
+}
+
+test("an auto-hidden Dock that hides again before the delay ends shows no dots", t => {
+    const x = autoHidden(t);
+    x.watcher().emit("shown\n");
+    x.refresh();
+    x.watcher().emit("hidden\n");
+    x.fire(0.2);
+    assert.equal(x.dots().length, 0);
+});
+
+test("dots hide as the pointer leaves the Dock and return at once if it stays", t => {
+    const x = autoHidden(t);
+    x.watcher().emit("shown\n");
+    x.fire(0.2);
+    x.watcher().emit("leaving\n");
+    assert.equal(x.dots().length, 0);
+    assert.equal(status(x), "Dock is hidden");
+    x.watcher().emit("shown\n");
+    assert.equal(x.dots().length, 3);
+});
+
+test("dots appear at once when the auto-hide animation is off", t => {
+    const x = autoHidden(t, "bottom", { "autohide-time-modifier": 0 });
+    x.watcher().emit("shown\n");
+    assert.equal(x.dots().length, 3);
+});
+
+test("auto-hide works without a saved Dock size", t => {
+    const x = autoHidden(t, "bottom", { tilesize: undefined });
+    x.watcher().emit("shown\n");
+    x.fire(0.2);
+    assert.equal(x.dots()[1][0] - x.dots()[0][0], 50);
+});
+
+test("turning auto-hide on and off is noticed", t => {
+    const x = setup(t), visible = x.screens;
+    x.watcher().emit("shown\n");
+    x.dock.autohide = true;
+    x.screens = [screen("bottom", 0, 0, 1352, 878, 0)];
+    x.watcher().emit("hidden\n");
+    assert.equal(status(x), "Dock is hidden");
+    x.dock.autohide = false;
+    x.screens = visible;
+    x.watcher().emit("shown\n");
+    x.fire(0.2);
+    assert.equal(x.dots().length, 3);
+});
+
+test("auto-hidden Docks keep the dots hidden in full screen, with several displays and if the helper fails", t => {
+    const x = autoHidden(t);
+    x.watcher().emit("shown\n");
+    x.fire(0.2);
+    x.screens[0].currentSpace = { type: "fullscreen" };
+    x.refresh();
+    assert.equal(status(x), "Hidden in full screen");
+    x.screens[0].currentSpace = { type: "desktop" };
+    x.screens.push(screen("bottom", 1352, 0, 1352, 878, 0));
+    x.refresh();
+    assert.equal(x.dots().length, 0);
+    assert.equal(status(x), "Auto-hide needs a single display");
+    x.screens.pop();
+    x.refresh();
+    assert.equal(x.dots().length, 3);
+    x.watcher().done(1, "exit", "");
+    assert.equal(x.dots().length, 0);
+});
+
+test("stopping cancels the auto-hide delay", t => {
+    const x = autoHidden(t);
+    x.watcher().emit("shown\n");
+    x.spoon.stop();
+    assert(x.timers.every(t => t.stopped));
 });
 
 // Icon centres measured from screenshots of a left Dock on one 1352 x 878 pt
