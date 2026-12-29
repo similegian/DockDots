@@ -84,7 +84,7 @@ If you still see both sets of dots, you can turn off **Show indicators for open 
 - **No ● in the menu bar.** Check the `hs.spoons.use` line, including `start: true`, and look for errors in the Hammerspoon 2 console. The first install needs an internet connection. Reload the configuration.
 - **The menu appears but the dots don't.** Choose **Resume dots** if available, then **Test overlay (4 seconds)**. Three cyan dots should appear near the edge with the Dock. If they appear, drawing works. Check the status at the top of **●** for the next clue.
 - **Waiting for a visible Dock.** No display is reserving space for the Dock. If you have just changed the Dock's settings, wait a few seconds, then choose **Check Dock again**.
-- **Dock is hidden.** The Dock has hidden automatically. The dots return as it slides into view.
+- **Dock is hidden.** The Dock has hidden automatically. The dots return as it slides into view. If you show the Dock from the keyboard with the pointer elsewhere, the dots may linger briefly as it hides.
 - **Auto-hide needs a single display.** DockDots can't tell which display an auto-hidden Dock is on. Turn off **Automatically hide and show the Dock** to use it with several displays.
 - **No visible rows**. Choose **Adjust rows → Reset rows** to bring the dots back into view.
 - **Dock preferences unavailable.** DockDots couldn't read the saved Dock layout. Try **Check Dock again** after the Dock settles. If the message persists, check the console for errors.
@@ -98,7 +98,7 @@ If you still see both sets of dots, you can turn off **Show indicators for open 
 
 DockDots reads the screen dimensions, the list of running apps and the Dock layout saved in `~/Library/Preferences/com.apple.dock.plist`. It recalculates positions when apps launch or quit and checks again every 0.65 seconds.
 
-A small background helper (`osascript`) checks whether the Dock is on screen, so the dots can hide when the Dock does. It checks every half second, or 20 times a second if the Dock hides automatically. In that case it also checks whether the pointer is over the Dock, so the dots can hide as the Dock starts to slide away. It stops when Hammerspoon 2 reloads or quits.
+A small background helper (`osascript`) checks whether the Dock is on screen, so the dots can hide when the Dock does. It checks every half second, or 20 times a second if the Dock hides automatically. In that case it also checks whether the pointer is over the Dock, so the dots can hide as the Dock starts to slide away. The helper also reads the Dock's position, size and auto-hide setting, which can take a few seconds to reach the saved file. It stops when Hammerspoon 2 reloads or quits.
 
 Some apps, such as VMware Fusion, stay in the Dock after you quit because a helper is still running. DockDots finds them with the built-in `lsappinfo` tool when an app launches or quits, and every five seconds.
 
