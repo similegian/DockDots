@@ -498,6 +498,17 @@ test("auto-hidden Docks keep the dots hidden in full screen, with several displa
     assert.equal(x.dots().length, 0);
 });
 
+test("moving the Dock is noticed before the saved file changes", t => {
+    const x = setup(t, { edge: "left" });
+    x.screens = [screen("bottom")];
+    x.watcher().emit('shown {"orientation":"bottom","autohide":false,"tilesize":62}\n');
+    assert.equal(x.dock.orientation, "left");
+    assert(x.dots().every(dot => dot[1] === 867));
+    assert.equal(x.dots()[1][0] - x.dots()[0][0], 64);
+    x.watcher().emit('hidden {"orientation":"bottom","autohide":true}\n');
+    assert.equal(status(x), "Dock is hidden");
+});
+
 test("stopping cancels the auto-hide delay", t => {
     const x = autoHidden(t);
     x.watcher().emit("shown\n");

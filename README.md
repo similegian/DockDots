@@ -92,7 +92,7 @@ If you still see both sets of dots, you can turn off **Show indicators for open 
 - **Last change could not be saved.** Check that the configuration folder is writable. DockDots tries again the next time you change a setting.
 - **Changes apply to this session only.** The preferences file is damaged. Move it aside, reload and choose your settings again.
 - **The dots move out of line when you minimise a window.** Turn on **Minimise windows into application icon** in **System Settings → Desktop & Dock**. Windows from apps without a Dock icon, such as the Hammerspoon 2 console, still take up a space, so close them instead of minimising them.
-- **The dots lag after moving or resizing the Dock.** They can take a few seconds to catch up while macOS saves the change.
+- **The dots lag after rearranging the Dock's icons.** They can take a few seconds to catch up while macOS saves the change.
 
 ## How it works
 

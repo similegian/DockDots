@@ -20,6 +20,7 @@ let paused = false, status = "Starting", panel = null;
 let previous = "", pending = [], menu = null, test = null;
 let hint = "", testError = "", edge = "bottom";
 let dockState = "", showTimer = null; // "shown", "leaving", "hidden" or "" until the helper reports
+let live = {}; // Dock settings from the helper, as the saved file can be seconds behind
 let autoHide = false, autoDepth = 68, showDelay = 0;
 let running = false, ticker = null, watcher = null, retryTimer = null;
 let background = [], lister = null, listTicker = null, listTimeout = null, listAgain = false;
@@ -73,7 +74,8 @@ function inset(s) {
 
 // Read the saved Dock layout, and note its edge and auto-hide settings.
 function readDock() {
-    const dock = hs.plist.fromFile(hs.fs.homeDirectory() + "/Library/Preferences/com.apple.dock.plist");
+    const saved = hs.plist.fromFile(hs.fs.homeDirectory() + "/Library/Preferences/com.apple.dock.plist");
+    const dock = saved && {...saved, ...live};
     // macOS puts the Dock at the bottom until another position is chosen.
     if (dock) edge = ["left", "right"].includes(dock.orientation) ? dock.orientation : "bottom";
     if (dock) {
@@ -348,8 +350,9 @@ const dockWatcher = String.raw`
             const at = $.NSEvent.mouseLocation, size = $.CGDisplayBounds($.CGMainDisplayID()).size;
             const icon = settings.doubleForKey("tilesize") || 48;
             const large = settings.boolForKey("magnification") ? settings.doubleForKey("largesize") : 0;
-            const depth = Math.max(icon, large) + 20, edge = settings.stringForKey("orientation").js;
-            return (edge === "left" ? at.x : edge === "right" ? size.width - at.x : at.y) <= depth;
+            // The Dock hides once the pointer is 24 pt past the icon size, measured at 41 pt.
+            const depth = Math.max(icon, large) + 24, edge = settings.stringForKey("orientation").js;
+            return (edge === "left" ? at.x : edge === "right" ? size.width - at.x : at.y) < depth;
         }
         let last = "", held = false, left = 0;
         while (Date.now() < end && $.getppid() === parent && $.kill(dock, 0) === 0) {
@@ -364,8 +367,12 @@ const dockWatcher = String.raw`
             else if (held) left = Date.now();
             held = hold;
             const now = !shown ? "hidden" : left && Date.now() - left < 1000 ? "leaving" : "shown";
-            if (now !== last) out.writeData($(now + "\n").dataUsingEncoding(4));
-            last = now;
+            const line = now + " " + JSON.stringify({
+                orientation: settings.stringForKey("orientation").js || "bottom", autohide: autoHide,
+                tilesize: settings.doubleForKey("tilesize") || undefined
+            });
+            if (line !== last) out.writeData($(line + "\n").dataUsingEncoding(4));
+            last = line;
             $.NSThread.sleepForTimeInterval(autoHide ? 0.05 : 0.5);
         }
     }`;
@@ -388,7 +395,10 @@ function watchDock() {
     let task = null, partial = "";
     const retry = failed => {
         if (watcher !== task) return; // Stopped, or replaced by a newer helper
-        if (failed) dockChanged(""); // The state is unknown if the helper can't run
+        if (failed) { // The state is unknown if the helper can't run
+            live = {};
+            dockChanged("");
+        }
         retryTimer = hs.timer.doAfter(failed ? 30 : 1, watchDock);
     };
     try {
@@ -397,8 +407,10 @@ function watchDock() {
                 if (watcher !== task || stream !== "stdout") return;
                 const lines = (partial + data).split("\n");
                 partial = lines.pop(); // Output can arrive in pieces, so keep an unfinished line
-                const state = lines.pop();
-                if (!["shown", "leaving", "hidden"].includes(state)) return;
+                const [, state, settings] = /^(shown|leaving|hidden)(?: (\{.*\}))?$/.exec(lines.pop()) || [];
+                if (!state) return;
+                live = settings ? JSON.parse(settings) : {};
+                readDock(); // The delay below depends on the settings
                 dockChanged(state);
             });
         watcher = task;
@@ -467,6 +479,7 @@ function start() {
     running = true;
     paused = false;
     dockState = "";
+    live = {};
     hs.application.on("didLaunch", changed);
     hs.application.on("didTerminate", changed);
     try {
