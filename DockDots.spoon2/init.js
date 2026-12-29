@@ -331,7 +331,8 @@ function refresh() {
 
 // The Dock's own window leaves the screen when the Dock auto-hides. It also does
 // when players such as VLC go full screen without creating a Space. A small helper
-// watches for that, more often with auto-hide on so the dots keep up with the Dock.
+// watches for that every half second. With auto-hide on, it checks 20 times a second
+// while the Dock is showing or the pointer is near it, so the dots keep up.
 // It reads window owners and layers, which needs no permission.
 // The window only leaves after an auto-hidden Dock has slid away, so the helper
 // reports "leaving" when the pointer moves off the Dock. If the Dock is still
@@ -346,20 +347,27 @@ const dockWatcher = String.raw`
         const dock = docks.objectAtIndex(0).processIdentifier;
         const settings = $.NSUserDefaults.alloc.initWithSuiteName("com.apple.dock");
         const end = Date.now() + 300000;
-        function pointerOnDock() {
-            const at = $.NSEvent.mouseLocation, size = $.CGDisplayBounds($.CGMainDisplayID()).size;
+        let edge, depth, width;
+        function measureDock() {
             const icon = settings.doubleForKey("tilesize") || 48;
             const large = settings.boolForKey("magnification") ? settings.doubleForKey("largesize") : 0;
-            // The Dock hides once the pointer is 24 pt past the icon size, measured at 41 pt.
-            const depth = Math.max(icon, large) + 24, edge = settings.stringForKey("orientation").js;
-            return (edge === "left" ? at.x : edge === "right" ? size.width - at.x : at.y) < depth;
+            // The Dock hides once the pointer is 24 pt past the icon size, or 19 pt past the
+            // magnified size if that is further. Measured at 41 pt, and at 40 pt magnified to 61 pt.
+            depth = Math.max(icon + 24, large + 19);
+            edge = settings.stringForKey("orientation").js || "bottom";
+            width = $.CGDisplayBounds($.CGMainDisplayID()).size.width;
+        }
+        function pointerOnDock() {
+            const at = $.NSEvent.mouseLocation;
+            return (edge === "left" ? at.x : edge === "right" ? width - at.x : at.y) < depth;
         }
         let last = "", held = false, left = 0;
         while (Date.now() < end && $.getppid() === parent && $.kill(dock, 0) === 0) {
+            const autoHide = settings.boolForKey("autohide");
+            measureDock();
             const list = ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo(1, 0))) || [];
             const shown = !list.length ||
                 list.some(w => w.kCGWindowOwnerPID === dock && w.kCGWindowLayer === 20);
-            const autoHide = settings.boolForKey("autohide");
             // An open Dock menu, which belongs to DockHelper, also keeps it showing.
             const hold = autoHide && shown && (pointerOnDock() ||
                 list.some(w => w.kCGWindowOwnerName === "DockHelper"));
@@ -368,12 +376,15 @@ const dockWatcher = String.raw`
             held = hold;
             const now = !shown ? "hidden" : left && Date.now() - left < 1000 ? "leaving" : "shown";
             const line = now + " " + JSON.stringify({
-                orientation: settings.stringForKey("orientation").js || "bottom", autohide: autoHide,
+                orientation: edge, autohide: autoHide,
                 tilesize: settings.doubleForKey("tilesize") || undefined
             });
             if (line !== last) out.writeData($(line + "\n").dataUsingEncoding(4));
             last = line;
-            $.NSThread.sleepForTimeInterval(autoHide ? 0.05 : 0.5);
+            // While the Dock is hidden, only follow the pointer until it comes near.
+            let naps = autoHide && !shown ? 10 : 1;
+            do $.NSThread.sleepForTimeInterval(autoHide ? 0.05 : 0.5);
+            while (--naps && !pointerOnDock());
         }
     }`;
 function dockChanged(state) {
